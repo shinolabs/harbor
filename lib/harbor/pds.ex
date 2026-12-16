@@ -10,8 +10,12 @@ defmodule Harbor.Pds do
         {:ok, %{status_code: 200, body: body}} ->
           {:ok, body}
 
-        {_, res} ->
-          IO.puts("failed to fetch blob, got status #{res.status_code}")
+        {:ok, %{status_code: status_code}} ->
+          IO.puts("failed to fetch blob, got status #{status_code}")
+          {:error, "Could not get blob"}
+
+        {:error, err} ->
+          IO.puts("failed to fetch blob, got error #{inspect(err)}")
           {:error, "Could not get blob"}
       end
     else
@@ -30,7 +34,7 @@ defmodule Harbor.Pds do
 
   defp get_content_length_header(url) do
     try do
-      case HTTPoison.head(url) do
+      case HTTPoison.head(url, [], follow_redirect: true) do
         {:ok, %{status_code: 200, headers: headers}} ->
           {_, size} =
             headers

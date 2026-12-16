@@ -6,7 +6,7 @@ defmodule HarborTest do
     @plc_data File.read!("test/fixtures/plc.json")
     @pds_data File.read!("test/fixtures/pds.json")
 
-    def get(url) do
+    def get(url, _headers \\ [], _options \\ []) do
       case url do
         "https://plc.directory/did:plc:ewvi7nxzyoun6zhxrhs64oiz" ->
           {:ok, %HTTPoison.Response{status_code: 200, body: @plc_data}}
@@ -23,12 +23,15 @@ defmodule HarborTest do
         "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=gonefishing" ->
           {:ok, %HTTPoison.Response{status_code: 503}}
 
+        "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=timeout" ->
+          {:error, %HTTPoison.Error{reason: :timeout}}
+
         _ ->
           {:error, %HTTPoison.Response{status_code: 404}}
       end
     end
 
-    def head(url) do
+    def head(url, _headers \\ [], _options \\ []) do
       case url do
         "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=123" ->
           {:ok, %HTTPoison.Response{status_code: 200, headers: [{"content-length", "123"}]}}
@@ -37,6 +40,9 @@ defmodule HarborTest do
           {:ok, %HTTPoison.Response{status_code: 200, headers: [{"content-length", "52428801"}]}}
 
         "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=gonefishing" ->
+          {:ok, %HTTPoison.Response{status_code: 200, headers: [{"content-length", "11"}]}}
+
+        "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=timeout" ->
           {:ok, %HTTPoison.Response{status_code: 200, headers: [{"content-length", "11"}]}}
 
         "https://pds.example.com/xrpc/com.atproto.sync.getBlob?did=did:web:example.com&cid=invalidsize" ->
@@ -85,6 +91,23 @@ defmodule HarborTest do
   test "failed fetch blob but size retreived" do
     assert {:error, "Could not get blob"} =
              Harbor.Pds.get_blob("https://pds.example.com", "did:web:example.com", "gonefishing")
+  end
+
+  test "network error when fetching blob" do
+    assert {:error, "Could not get blob"} =
+             Harbor.Pds.get_blob("https://pds.example.com", "did:web:example.com", "timeout")
+  end
+
+  test "follows redirects for both the size check and the blob" do
+    expect(HTTPoison, :head, fn _url, _headers, [follow_redirect: true] ->
+      {:ok, %HTTPoison.Response{status_code: 200, headers: [{"content-length", "9"}]}}
+    end)
+
+    expect(HTTPoison, :get, fn _url, _headers, [follow_redirect: true] ->
+      {:ok, %HTTPoison.Response{status_code: 200, body: "blob data"}}
+    end)
+
+    assert {:ok, "blob data"} = Harbor.Pds.get_blob("https://pds.example.com", "did:web:example.com", "redirected")
   end
 
   test "failed fetch blob" do
