@@ -6,11 +6,12 @@ defmodule Harbor.Pds do
 
     with {:ok, size} <- get_content_length_header(url),
          :ok <- blob_size_constraint(size) do
-      case HTTPoison.get(url) do
+      case HTTPoison.get(url, [], follow_redirect: true) do
         {:ok, %{status_code: 200, body: body}} ->
           {:ok, body}
 
-        _ ->
+        {_, res} ->
+          IO.puts("failed to fetch blob, got status #{res.status_code}")
           {:error, "Could not get blob"}
       end
     else
